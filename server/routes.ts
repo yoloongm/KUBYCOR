@@ -89,11 +89,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   app.post('/api/communities', isAuthenticated, async (req: any, res) => {
     try {
-      const communityData = insertCommunitySchema.parse(req.body);
+      const userId = req.user.claims.sub;
+      const communityData = insertCommunitySchema.parse({
+        ...req.body,
+        creatorId: userId
+      });
       const community = await storage.createCommunity(communityData);
       
       // Log admin action
-      const userId = req.user.claims.sub;
       await storage.createAdminLog(userId, 'create_community', 'community', community.id);
       
       res.json(community);

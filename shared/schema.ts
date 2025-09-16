@@ -49,6 +49,7 @@ export const communities = pgTable("communities", {
   name: varchar("name", { length: 100 }).notNull().unique(),
   description: text("description"),
   bannerUrl: varchar("banner_url"),
+  creatorId: varchar("creator_id").notNull().references(() => users.id),
   memberCount: integer("member_count").default(0),
   createdAt: timestamp("created_at").defaultNow(),
 });
@@ -135,9 +136,9 @@ export const chatSessions = pgTable("chat_sessions", {
 // Community Members (junction table)
 export const communityMembers = pgTable("community_members", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
-  communityId: varchar("community_id").references(() => communities.id),
-  userId: varchar("user_id").references(() => users.id),
-  joinedAt: timestamp("joined_at").defaultNow(),
+  communityId: varchar("community_id").notNull().references(() => communities.id, { onDelete: 'cascade' }),
+  userId: varchar("user_id").notNull().references(() => users.id, { onDelete: 'cascade' }),
+  joinedAt: timestamp("joined_at").defaultNow().notNull(),
 }, (table) => [
   index("idx_community_members_community").on(table.communityId),
   index("idx_community_members_user").on(table.userId),
@@ -212,6 +213,7 @@ export const insertCommunitySchema = createInsertSchema(communities).pick({
   name: true,
   description: true,
   bannerUrl: true,
+  creatorId: true,
 });
 
 export const insertPostSchema = createInsertSchema(posts).pick({

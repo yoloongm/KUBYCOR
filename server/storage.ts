@@ -158,7 +158,7 @@ export class DatabaseStorage implements IStorage {
     // Add the creator as the first member
     await db.insert(communityMembers).values({
       communityId: newCommunity.id,
-      userId: community.creatorId, // Assuming creatorId is passed or available
+      userId: community.creatorId,
       joinedAt: new Date()
     });
 
@@ -188,7 +188,7 @@ export class DatabaseStorage implements IStorage {
       whereCondition = and(whereCondition, eq(posts.communityId, communityId));
     }
 
-    const query = db
+    const result = await db
       .select({
         id: posts.id,
         userId: posts.userId,
@@ -201,39 +201,25 @@ export class DatabaseStorage implements IStorage {
         createdAt: posts.createdAt,
         expiresAt: posts.expiresAt,
         isModerated: posts.isModerated,
-        upvotes: sql<number>`count(case when ${votes.isUpvote} = true then 1 end)`,
-        downvotes: sql<number>`count(case when ${votes.isUpvote} = false then 1 end)`,
-        commentCount: sql<number>`count(distinct ${comments.id})`,
-        community: {
-          id: communities.id,
-          name: communities.name,
-        },
+        upvotes: posts.upvotes,
+        downvotes: posts.downvotes,
+        commentCount: posts.commentCount,
+        communityName: communities.name,
       })
       .from(posts)
-      .leftJoin(votes, eq(posts.id, votes.postId))
-      .leftJoin(comments, eq(posts.id, comments.postId))
       .leftJoin(communities, eq(posts.communityId, communities.id))
       .where(whereCondition)
-      .groupBy(
-        posts.id,
-        posts.userId,
-        posts.communityId,
-        posts.type,
-        posts.title,
-        posts.content,
-        posts.mediaUrl,
-        posts.hashtags,
-        posts.createdAt,
-        posts.expiresAt,
-        posts.isModerated,
-        communities.id,
-        communities.name
-      )
       .orderBy(desc(posts.createdAt))
       .limit(limit)
       .offset(offset);
 
-    return await query;
+    return result.map(post => ({
+      ...post,
+      community: post.communityName ? {
+        id: post.communityId,
+        name: post.communityName,
+      } : null,
+    }));
   }
 
   async getPost(id: string): Promise<Post | undefined> {
