@@ -162,11 +162,20 @@ export function AiCompanion({ open, onClose }: AiCompanionProps) {
               <div className="text-center py-8">
                 <Bot className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
                 <h3 className="text-lg font-semibold text-card-foreground mb-2">
-                  Welcome to AI Companion
+                  AI Companion - Currently Out of Order
                 </h3>
-                <p className="text-muted-foreground text-sm">
-                  I'm here to listen and provide support. Feel free to share what's on your mind.
+                <p className="text-muted-foreground text-sm mb-4">
+                  Our AI companion is temporarily unavailable for maintenance. We're working to get it back online soon.
                 </p>
+                <div className="bg-accent/10 border border-accent/20 rounded-lg p-4">
+                  <p className="text-sm text-card-foreground font-medium mb-2">
+                    Support Development
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    Want to help support the development and maintenance of this platform? 
+                    You can contribute via Cash App: <span className="font-semibold text-accent">$Ischicki</span>
+                  </p>
+                </div>
               </div>
             )}
 
@@ -252,14 +261,14 @@ export function AiCompanion({ open, onClose }: AiCompanionProps) {
               value={message}
               onChange={(e) => setMessage(e.target.value)}
               onKeyPress={handleKeyPress}
-              placeholder="Type your message..."
+              placeholder="AI companion temporarily unavailable..."
               className="flex-1"
-              disabled={sendMessageMutation.isPending}
+              disabled={true}
               data-testid="input-chat-message"
             />
             <Button
               onClick={handleSendMessage}
-              disabled={!message.trim() || sendMessageMutation.isPending}
+              disabled={true}
               className="bg-primary text-primary-foreground hover:bg-primary/90"
               data-testid="button-send-message"
             >
@@ -267,7 +276,7 @@ export function AiCompanion({ open, onClose }: AiCompanionProps) {
             </Button>
           </div>
           <p className="text-xs text-muted-foreground mt-2 text-center">
-            This AI companion is not a replacement for professional mental health services.
+            AI companion is currently out of order. Support development: Cash App $Ischicki
           </p>
         </div>
       </DialogContent>
