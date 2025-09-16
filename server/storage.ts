@@ -38,6 +38,7 @@ export interface IStorage {
   getCommunities(): Promise<Community[]>;
   getCommunity(id: string): Promise<Community | undefined>;
   createCommunity(community: InsertCommunity): Promise<Community>;
+  updateCommunityMemberCount(communityId: string): Promise<void>;
 
   // Post operations
   getPosts(communityId?: string, limit?: number, offset?: number): Promise<Post[]>;
@@ -127,8 +128,19 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createCommunity(community: InsertCommunity): Promise<Community> {
-    const [newCommunity] = await db.insert(communities).values(community).returning();
+    const [newCommunity] = await db.insert(communities).values({
+      ...community,
+      memberCount: 1 // Creator is the first member
+    }).returning();
     return newCommunity;
+  }
+
+  async updateCommunityMemberCount(communityId: string) {
+    // For now, we'll just increment by 1 when someone views/posts to a community
+    // In a real app, you'd track actual memberships
+    await db.update(communities)
+      .set({ memberCount: sql`${communities.memberCount} + 1` })
+      .where(eq(communities.id, communityId));
   }
 
   async getPosts(communityId?: string, limit = 20, offset = 0): Promise<Post[]> {

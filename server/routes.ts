@@ -132,6 +132,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Parse and validate post data
       const postData = {
         ...req.body,
+        type: req.body.type || "text", // Ensure type is always set
         hashtags: req.body.hashtags ? req.body.hashtags.split(',').map((tag: string) => tag.trim()) : []
       };
       
@@ -311,6 +312,11 @@ export async function registerRoutes(app: Express): Promise<Server> {
       let aiResponse;
       try {
         aiResponse = await aiModerationService.generateChatResponse(messages, userId);
+        
+        // Ensure aiResponse has the correct structure
+        if (!aiResponse || typeof aiResponse.message !== 'string') {
+          throw new Error('Invalid AI response structure');
+        }
       } catch (aiError) {
         console.error("AI chat error:", aiError);
         aiResponse = {

@@ -39,7 +39,7 @@ export function CreatePostModal({ open, onClose }: CreatePostModalProps) {
   const createPostMutation = useMutation({
     mutationFn: async (data: any) => {
       const formDataToSend = new FormData();
-      formDataToSend.append("type", postType);
+      formDataToSend.append("type", postType || "text");
       formDataToSend.append("communityId", data.communityId === "main" ? "" : (data.communityId || ""));
       formDataToSend.append("title", data.title || "");
       formDataToSend.append("content", data.content || "");
@@ -140,11 +140,13 @@ export function CreatePostModal({ open, onClose }: CreatePostModalProps) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="main">Main Hub</SelectItem>
-                {communities.map((community: any) => (
-                  <SelectItem key={community.id} value={community.id || "fallback"}>
-                    {community.name}
-                  </SelectItem>
-                )).filter((item: any) => item.props.value && item.props.value !== "")}
+                {communities
+                  .filter((community: any) => community.id && community.id !== "")
+                  .map((community: any) => (
+                    <SelectItem key={community.id} value={community.id}>
+                      {community.name}
+                    </SelectItem>
+                  ))}
               </SelectContent>
             </Select>
           </div>

@@ -204,6 +204,15 @@ export class AIModerationService {
       }
     } catch (error) {
       console.error("Error generating chat response:", error);
+      
+      // Ensure we always return a proper response structure
+      return {
+        message: "I'm here to support you, though I'm having some technical issues right now. How are you feeling today? Remember, if you need immediate help, you can always call 988.",
+        requiresIntervention: false
+      };
+      }
+    } catch (error) {
+      console.error("Error generating chat response:", error);
       return {
         message: "I'm here to support you, though I'm having some technical issues right now. How are you feeling today? Remember, if you need immediate help, you can always call 988.",
         requiresIntervention: false
