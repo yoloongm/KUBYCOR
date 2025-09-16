@@ -36,7 +36,7 @@ export function AiCompanion({ open, onClose }: AiCompanionProps) {
     },
     onSuccess: (data) => {
       setMessages(data.session.messages || []);
-      
+
       if (data.response.requiresIntervention) {
         toast({
           title: "Crisis Support Available",
@@ -158,26 +158,16 @@ export function AiCompanion({ open, onClose }: AiCompanionProps) {
         {/* Messages Area */}
         <ScrollArea ref={scrollAreaRef} className="flex-1 p-2" data-testid="chat-messages">
           <div className="space-y-4">
-            {messages.length === 0 && (
-              <div className="text-center py-8">
-                <Bot className="h-12 w-12 text-muted-foreground mx-auto mb-4" />
-                <h3 className="text-lg font-semibold text-card-foreground mb-2">
-                  AI Companion - Currently Out of Order
-                </h3>
-                <p className="text-muted-foreground text-sm mb-4">
-                  Our AI companion is temporarily unavailable for maintenance. We're working to get it back online soon.
-                </p>
-                <div className="bg-accent/10 border border-accent/20 rounded-lg p-4">
-                  <p className="text-sm text-card-foreground font-medium mb-2">
-                    Support Development
-                  </p>
-                  <p className="text-xs text-muted-foreground">
-                    Want to help support the development and maintenance of this platform? 
-                    You can contribute via Cash App: <span className="font-semibold text-accent">$Ischicki</span>
-                  </p>
-                </div>
+            {/* Out of Order Notice */}
+            <div className="bg-yellow-50 border border-yellow-200 rounded-lg p-4 text-center">
+              <div className="text-yellow-800 font-semibold mb-2">🚧 AI Companion Currently Out of Order</div>
+              <div className="text-yellow-700 text-sm mb-3">
+                We're working hard to get our AI companion back online. Thank you for your patience!
               </div>
-            )}
+              <div className="text-yellow-700 text-sm">
+                Want to support development? Send donations to: <strong>Cash App $Ischicki</strong>
+              </div>
+            </div>
 
             {messages.map((msg, index) => (
               <div
