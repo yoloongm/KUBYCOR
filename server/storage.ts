@@ -319,7 +319,7 @@ export class DatabaseStorage implements IStorage {
     if (existingSession) {
       const [updated] = await db.update(chatSessions)
         .set({
-          messages,
+          messages: messages || [],
           lastMessageAt: new Date(),
         })
         .where(eq(chatSessions.id, existingSession.id))
@@ -329,7 +329,7 @@ export class DatabaseStorage implements IStorage {
       const [newSession] = await db.insert(chatSessions)
         .values({
           userId,
-          messages,
+          messages: messages || [],
           lastMessageAt: new Date(),
         })
         .returning();

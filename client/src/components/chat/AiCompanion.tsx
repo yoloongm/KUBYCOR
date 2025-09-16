@@ -66,7 +66,7 @@ export function AiCompanion({ open, onClose }: AiCompanionProps) {
   });
 
   useEffect(() => {
-    if (chatSession?.messages && Array.isArray(chatSession.messages)) {
+    if (chatSession && chatSession.messages && Array.isArray(chatSession.messages)) {
       setMessages(chatSession.messages);
     } else {
       setMessages([]);
