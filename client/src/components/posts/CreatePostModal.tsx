@@ -40,7 +40,7 @@ export function CreatePostModal({ open, onClose }: CreatePostModalProps) {
     mutationFn: async (data: any) => {
       const formDataToSend = new FormData();
       formDataToSend.append("type", postType || "text");
-      formDataToSend.append("communityId", data.communityId === "main" ? "" : (data.communityId || ""));
+      formDataToSend.append("communityId", data.communityId || "");
       formDataToSend.append("title", data.title || "");
       formDataToSend.append("content", data.content || "");
       formDataToSend.append("hashtags", data.hashtags || "");
@@ -139,7 +139,7 @@ export function CreatePostModal({ open, onClose }: CreatePostModalProps) {
                 <SelectValue placeholder="Select a community" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="main">Main Hub</SelectItem>
+                <SelectItem value="">Main Hub</SelectItem>
                 {communities
                   .filter((community: any) => community.id && community.id !== "")
                   .map((community: any) => (

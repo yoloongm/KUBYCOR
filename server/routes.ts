@@ -133,7 +133,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const postData = {
         ...req.body,
         type: req.body.type || "text", // Ensure type is always set
-        hashtags: req.body.hashtags ? req.body.hashtags.split(',').map((tag: string) => tag.trim()) : []
+        communityId: req.body.communityId || null, // Handle empty community ID
+        hashtags: req.body.hashtags ? req.body.hashtags.split(',').map((tag: string) => tag.trim()).filter(Boolean) : []
       };
       
       const validatedPost = insertPostSchema.parse(postData);

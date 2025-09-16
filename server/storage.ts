@@ -7,6 +7,7 @@ import {
   reports,
   chatSessions,
   adminLogs,
+  communityMembers, // Import communityMembers schema
   type User,
   type UpsertUser,
   type Post,
@@ -124,7 +125,28 @@ export class DatabaseStorage implements IStorage {
 
   async getCommunity(id: string): Promise<Community | undefined> {
     const [community] = await db.select().from(communities).where(eq(communities.id, id));
-    return community;
+    if (!community) return undefined; // Return undefined if not found
+
+    // Get member count from communityMembers table
+    const memberCountResult = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(communityMembers)
+      .where(eq(communityMembers.communityId, id));
+
+    const memberCount = memberCountResult[0]?.count || 0;
+
+    // Update the community's memberCount field with the accurate count
+    // This ensures that the cached memberCount is up-to-date
+    if (community.memberCount !== memberCount) {
+      await db.update(communities)
+        .set({ memberCount: memberCount })
+        .where(eq(communities.id, id));
+    }
+
+    return {
+      ...community,
+      memberCount: memberCount
+    };
   }
 
   async createCommunity(community: InsertCommunity): Promise<Community> {
@@ -132,38 +154,84 @@ export class DatabaseStorage implements IStorage {
       ...community,
       memberCount: 1 // Creator is the first member
     }).returning();
+
+    // Add the creator as the first member
+    await db.insert(communityMembers).values({
+      communityId: newCommunity.id,
+      userId: community.creatorId, // Assuming creatorId is passed or available
+      joinedAt: new Date()
+    });
+
     return newCommunity;
   }
 
   async updateCommunityMemberCount(communityId: string) {
-    // For now, we'll just increment by 1 when someone views/posts to a community
-    // In a real app, you'd track actual memberships
+    const memberCountResult = await db
+      .select({ count: sql<number>`count(*)` })
+      .from(communityMembers)
+      .where(eq(communityMembers.communityId, communityId));
+
+    const memberCount = memberCountResult[0]?.count || 0;
+
     await db.update(communities)
-      .set({ memberCount: sql`${communities.memberCount} + 1` })
+      .set({ memberCount: memberCount })
       .where(eq(communities.id, communityId));
   }
 
   async getPosts(communityId?: string, limit = 20, offset = 0): Promise<Post[]> {
-    let query = db.select().from(posts)
-      .where(and(
-        eq(posts.isDeleted, false),
-        eq(posts.isModerated, false)
-      ))
+    let whereCondition = and(
+      eq(posts.isDeleted, false),
+      eq(posts.isModerated, false)
+    );
+
+    if (communityId) {
+      whereCondition = and(whereCondition, eq(posts.communityId, communityId));
+    }
+
+    const query = db
+      .select({
+        id: posts.id,
+        userId: posts.userId,
+        communityId: posts.communityId,
+        type: posts.type,
+        title: posts.title,
+        content: posts.content,
+        mediaUrl: posts.mediaUrl,
+        hashtags: posts.hashtags,
+        createdAt: posts.createdAt,
+        expiresAt: posts.expiresAt,
+        isModerated: posts.isModerated,
+        upvotes: sql<number>`count(case when ${votes.isUpvote} = true then 1 end)`,
+        downvotes: sql<number>`count(case when ${votes.isUpvote} = false then 1 end)`,
+        commentCount: sql<number>`count(distinct ${comments.id})`,
+        community: {
+          id: communities.id,
+          name: communities.name,
+        },
+      })
+      .from(posts)
+      .leftJoin(votes, eq(posts.id, votes.postId))
+      .leftJoin(comments, eq(posts.id, comments.postId))
+      .leftJoin(communities, eq(posts.communityId, communities.id))
+      .where(whereCondition)
+      .groupBy(
+        posts.id,
+        posts.userId,
+        posts.communityId,
+        posts.type,
+        posts.title,
+        posts.content,
+        posts.mediaUrl,
+        posts.hashtags,
+        posts.createdAt,
+        posts.expiresAt,
+        posts.isModerated,
+        communities.id,
+        communities.name
+      )
       .orderBy(desc(posts.createdAt))
       .limit(limit)
       .offset(offset);
-
-    if (communityId) {
-      query = db.select().from(posts)
-        .where(and(
-          eq(posts.communityId, communityId),
-          eq(posts.isDeleted, false),
-          eq(posts.isModerated, false)
-        ))
-        .orderBy(desc(posts.createdAt))
-        .limit(limit)
-        .offset(offset);
-    }
 
     return await query;
   }
@@ -175,8 +243,34 @@ export class DatabaseStorage implements IStorage {
 
   async createPost(post: InsertPost & { userId: string }): Promise<Post> {
     const [newPost] = await db.insert(posts).values(post).returning();
+
+    // Update community member count if post is in a community and the user is not yet a member
+    if (post.communityId) {
+      const existingMembership = await db
+        .select()
+        .from(communityMembers)
+        .where(and(
+          eq(communityMembers.communityId, post.communityId),
+          eq(communityMembers.userId, post.userId)
+        ));
+
+      if (existingMembership.length === 0) {
+        await db
+          .insert(communityMembers)
+          .values({
+            communityId: post.communityId,
+            userId: post.userId,
+            joinedAt: new Date()
+          });
+
+        // Update the community member count
+        await this.updateCommunityMemberCount(post.communityId);
+      }
+    }
+
     return newPost;
   }
+
 
   async deletePost(id: string): Promise<void> {
     await db.update(posts)
@@ -197,7 +291,7 @@ export class DatabaseStorage implements IStorage {
   }
 
   async upsertVote(vote: InsertVote & { userId: string }): Promise<Vote> {
-    // Remove existing vote first
+    // Remove existing vote first to handle toggling
     await this.removeVote(vote.userId, vote.postId);
 
     // Insert new vote
@@ -217,20 +311,23 @@ export class DatabaseStorage implements IStorage {
   }
 
   private async updatePostVoteCounts(postId: string): Promise<void> {
-    const upvoteCount = await db
+    const upvoteCountResult = await db
       .select({ count: sql<number>`count(*)` })
       .from(votes)
       .where(and(eq(votes.postId, postId), eq(votes.isUpvote, true)));
 
-    const downvoteCount = await db
+    const downvoteCountResult = await db
       .select({ count: sql<number>`count(*)` })
       .from(votes)
       .where(and(eq(votes.postId, postId), eq(votes.isUpvote, false)));
 
+    const upvotes = upvoteCountResult[0]?.count || 0;
+    const downvotes = downvoteCountResult[0]?.count || 0;
+
     await db.update(posts)
       .set({
-        upvotes: upvoteCount[0]?.count || 0,
-        downvotes: downvoteCount[0]?.count || 0,
+        upvotes: upvotes,
+        downvotes: downvotes,
       })
       .where(eq(posts.id, postId));
   }
@@ -246,7 +343,7 @@ export class DatabaseStorage implements IStorage {
 
     // Update comment count on post
     await db.update(posts)
-      .set({ commentCount: sql`comment_count + 1` })
+      .set({ commentCount: sql`${posts.commentCount} + 1` })
       .where(eq(posts.id, comment.postId));
 
     return newComment;

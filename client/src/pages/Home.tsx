@@ -97,11 +97,13 @@ export default function Home() {
                       data-testid="select-community-filter"
                     >
                       <option value="">All Communities</option>
-                      {communities.map((community: any) => (
-                        <option key={community.id} value={community.id}>
-                          {community.name}
-                        </option>
-                      ))}
+                      {communities
+                        .filter((community: any) => community.id && community.id !== "")
+                        .map((community: any) => (
+                          <option key={community.id} value={community.id}>
+                            {community.name}
+                          </option>
+                        ))}
                     </select>
                   </div>
                 </div>

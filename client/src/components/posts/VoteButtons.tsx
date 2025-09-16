@@ -104,22 +104,22 @@ export function VoteButtons({ post }: VoteButtonsProps) {
   const isDownvoted = userVote?.isUpvote === false;
 
   return (
-    <div className="flex items-center space-x-2" data-testid={`vote-buttons-${post.id}`}>
+    <div className="flex items-center space-x-1" data-testid={`vote-buttons-${post.id}`}>
       <Button
         variant="ghost"
         size="sm"
         onClick={() => handleVote(true)}
         disabled={voteMutation.isPending || removeVoteMutation.isPending}
-        className={`vote-btn p-1 rounded hover:bg-success/10 transition-colors ${
+        className={`vote-btn p-2 rounded hover:bg-success/10 transition-colors ${
           isUpvoted ? "text-success bg-success/10" : "text-muted-foreground hover:text-success"
         }`}
         data-testid={`button-upvote-${post.id}`}
       >
-        <ChevronUp className="h-4 w-4" />
+        <ChevronUp className="h-5 w-5" />
       </Button>
 
       <span
-        className={`text-sm font-medium px-2 ${
+        className={`text-sm font-medium px-3 min-w-[40px] text-center ${
           netVotes > 0
             ? "text-success"
             : netVotes < 0
@@ -136,12 +136,12 @@ export function VoteButtons({ post }: VoteButtonsProps) {
         size="sm"
         onClick={() => handleVote(false)}
         disabled={voteMutation.isPending || removeVoteMutation.isPending}
-        className={`vote-btn p-1 rounded hover:bg-destructive/10 transition-colors ${
+        className={`vote-btn p-2 rounded hover:bg-destructive/10 transition-colors ${
           isDownvoted ? "text-destructive bg-destructive/10" : "text-muted-foreground hover:text-destructive"
         }`}
         data-testid={`button-downvote-${post.id}`}
       >
-        <ChevronDown className="h-4 w-4" />
+        <ChevronDown className="h-5 w-5" />
       </Button>
     </div>
   );
