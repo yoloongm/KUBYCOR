@@ -174,39 +174,90 @@ You don't have to go through this alone. Would you like to talk about what's mak
         };
       }
 
-      // Use Anthropic for empathetic chat responses
-      const response = await anthropic.messages.create({
-        model: DEFAULT_ANTHROPIC_MODEL,
-        max_tokens: 1024,
-        system: `You are a compassionate AI companion for users on an anonymous mental health support platform. 
-                Your role is to:
-                - Listen with empathy and without judgment
-                - Provide gentle emotional support
-                - Encourage users to seek professional help when appropriate
-                - Never provide medical advice or diagnose
-                - Be supportive but maintain boundaries
-                - If someone expresses suicidal thoughts, immediately direct them to crisis resources
-                
-                Keep responses warm, understanding, and encouraging. Focus on validation and coping strategies.`,
-        messages: messages.map(msg => ({
-          role: msg.role === 'user' ? 'user' : 'assistant',
-          content: msg.content,
-        })),
-      });
+      // Try Anthropic API first
+      try {
+        const response = await anthropic.messages.create({
+          model: DEFAULT_ANTHROPIC_MODEL,
+          max_tokens: 1024,
+          system: `You are a compassionate AI companion for users on an anonymous mental health support platform. 
+                  Your role is to:
+                  - Listen with empathy and without judgment
+                  - Provide gentle emotional support
+                  - Encourage users to seek professional help when appropriate
+                  - Never provide medical advice or diagnose
+                  - Be supportive but maintain boundaries
+                  - If someone expresses suicidal thoughts, immediately direct them to crisis resources
+                  
+                  Keep responses warm, understanding, and encouraging. Focus on validation and coping strategies.`,
+          messages: messages.map(msg => ({
+            role: msg.role === 'user' ? 'user' : 'assistant',
+            content: msg.content,
+          })),
+        });
 
-      return {
-        message: response.content[0].text,
-        requiresIntervention: false,
-      };
+        return {
+          message: response.content[0].text,
+          requiresIntervention: false,
+        };
+      } catch (apiError) {
+        console.error('Anthropic API error:', apiError);
+        // Fall through to fallback responses
+      }
 
     } catch (error) {
       console.error('AI Chat error:', error);
-      
+    }
+
+    // Fallback responses when APIs are unavailable
+    return this.generateFallbackResponse(messages);
+  }
+
+  private generateFallbackResponse(messages: any[]): ChatResponse {
+    const lastMessage = messages[messages.length - 1]?.content?.toLowerCase() || '';
+    
+    // Pattern-based responses
+    if (lastMessage.includes('sad') || lastMessage.includes('depressed')) {
       return {
-        message: "I'm here to listen and support you. If you're in crisis, please reach out to the National Suicide Prevention Lifeline at 988. How are you feeling right now?",
+        message: "I hear that you're feeling sad. That's a valid emotion, and it's okay to feel this way. Sometimes talking about what's making you sad can help. What's been weighing on your mind lately?",
         requiresIntervention: false,
       };
     }
+    
+    if (lastMessage.includes('anxious') || lastMessage.includes('worry') || lastMessage.includes('stressed')) {
+      return {
+        message: "Anxiety can feel overwhelming. You're brave for reaching out. Try taking a few deep breaths with me - in for 4 counts, hold for 4, out for 4. What's causing you to feel anxious right now?",
+        requiresIntervention: false,
+      };
+    }
+    
+    if (lastMessage.includes('lonely') || lastMessage.includes('alone')) {
+      return {
+        message: "Feeling lonely is painful, but you're not alone in feeling this way. Many people experience loneliness, and it doesn't reflect your worth. I'm here with you right now. What would help you feel more connected?",
+        requiresIntervention: false,
+      };
+    }
+    
+    if (lastMessage.includes('thank') || lastMessage.includes('help')) {
+      return {
+        message: "You're very welcome. I'm glad I could be here for you. Remember, reaching out for support shows real strength. How are you feeling now?",
+        requiresIntervention: false,
+      };
+    }
+    
+    // Default supportive response
+    const supportiveResponses = [
+      "I'm here to listen. Your feelings are valid, and you don't have to go through this alone. What's on your mind today?",
+      "Thank you for sharing with me. It takes courage to open up. How can I best support you right now?",
+      "I hear you, and I want you to know that your experiences matter. Would you like to tell me more about what you're going through?",
+      "You've taken a positive step by reaching out. I'm here to listen without judgment. What would be most helpful for you to talk about?",
+    ];
+    
+    const randomIndex = Math.floor(Math.random() * supportiveResponses.length);
+    
+    return {
+      message: supportiveResponses[randomIndex],
+      requiresIntervention: false,
+    };
   }
 }
 
