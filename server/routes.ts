@@ -73,6 +73,20 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get('/api/communities/:id', async (req, res) => {
+    try {
+      const { id } = req.params;
+      const community = await storage.getCommunity(id);
+      if (!community) {
+        return res.status(404).json({ message: "Community not found" });
+      }
+      res.json(community);
+    } catch (error) {
+      console.error("Error fetching community:", error);
+      res.status(500).json({ message: "Failed to fetch community" });
+    }
+  });
+
   app.post('/api/communities', isAuthenticated, async (req: any, res) => {
     try {
       const communityData = insertCommunitySchema.parse(req.body);
@@ -267,7 +281,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const userId = req.user.claims.sub;
       const session = await storage.getChatSession(userId);
-      res.json(session || { messages: [] });
+      res.json(session || { id: userId, messages: [] });
     } catch (error) {
       console.error("Error fetching chat session:", error);
       res.status(500).json({ message: "Failed to fetch chat session" });
@@ -281,7 +295,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
       // Get existing session
       const existingSession = await storage.getChatSession(userId);
-      const messages = existingSession?.messages || [];
+      const messages = Array.isArray(existingSession?.messages) ? existingSession.messages : [];
 
       // Add user message
       messages.push({ role: 'user', content: message, timestamp: new Date() });

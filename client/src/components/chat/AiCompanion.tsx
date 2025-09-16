@@ -26,6 +26,8 @@ export function AiCompanion({ open, onClose }: AiCompanionProps) {
     queryKey: ["/api/chat"],
     enabled: open,
     retry: false,
+    staleTime: 0,
+    refetchOnMount: true,
   });
 
   const sendMessageMutation = useMutation({
@@ -64,8 +66,10 @@ export function AiCompanion({ open, onClose }: AiCompanionProps) {
   });
 
   useEffect(() => {
-    if (chatSession?.messages) {
+    if (chatSession?.messages && Array.isArray(chatSession.messages)) {
       setMessages(chatSession.messages);
+    } else {
+      setMessages([]);
     }
   }, [chatSession]);
 

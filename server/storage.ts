@@ -29,47 +29,47 @@ export interface IStorage {
   // User operations (required for Replit Auth)
   getUser(id: string): Promise<User | undefined>;
   upsertUser(user: UpsertUser): Promise<User>;
-  
+
   // Auth compliance operations
   updateUserLegalAcceptance(userId: string, type: 'terms' | 'privacy'): Promise<void>;
   checkUserLegalCompliance(userId: string): Promise<boolean>;
-  
+
   // Community operations
   getCommunities(): Promise<Community[]>;
   getCommunity(id: string): Promise<Community | undefined>;
   createCommunity(community: InsertCommunity): Promise<Community>;
-  
+
   // Post operations
   getPosts(communityId?: string, limit?: number, offset?: number): Promise<Post[]>;
   getPost(id: string): Promise<Post | undefined>;
   createPost(post: InsertPost & { userId: string }): Promise<Post>;
   deletePost(id: string): Promise<void>;
   moderatePost(id: string, reason: string): Promise<void>;
-  
+
   // Vote operations
   getUserVote(userId: string, postId: string): Promise<Vote | undefined>;
   upsertVote(vote: InsertVote & { userId: string }): Promise<Vote>;
   removeVote(userId: string, postId: string): Promise<void>;
-  
+
   // Comment operations
   getComments(postId: string): Promise<Comment[]>;
   createComment(comment: InsertComment & { userId: string }): Promise<Comment>;
-  
+
   // Report operations
   createReport(report: InsertReport & { reporterId: string }): Promise<Report>;
   getReports(resolved?: boolean): Promise<Report[]>;
   resolveReport(id: string, adminId: string, notes?: string): Promise<void>;
-  
+
   // Admin operations
   banUser(userId: string, duration: number, adminId: string): Promise<void>;
   unbanUser(userId: string, adminId: string): Promise<void>;
   getAdminLogs(): Promise<AdminLog[]>;
   createAdminLog(adminId: string, action: string, targetType?: string, targetId?: string, details?: any): Promise<void>;
-  
+
   // Chat operations
   getChatSession(userId: string): Promise<ChatSession | undefined>;
   updateChatSession(userId: string, messages: any[]): Promise<ChatSession>;
-  
+
   // Cleanup operations
   deleteExpiredPosts(): Promise<number>;
 }
@@ -113,7 +113,7 @@ export class DatabaseStorage implements IStorage {
       hasAcceptedTerms: users.hasAcceptedTerms,
       hasAcceptedPrivacy: users.hasAcceptedPrivacy,
     }).from(users).where(eq(users.id, userId));
-    
+
     return user?.hasAcceptedTerms && user?.hasAcceptedPrivacy;
   }
 
@@ -187,20 +187,20 @@ export class DatabaseStorage implements IStorage {
   async upsertVote(vote: InsertVote & { userId: string }): Promise<Vote> {
     // Remove existing vote first
     await this.removeVote(vote.userId, vote.postId);
-    
+
     // Insert new vote
     const [newVote] = await db.insert(votes).values(vote).returning();
-    
+
     // Update post vote counts
     await this.updatePostVoteCounts(vote.postId);
-    
+
     return newVote;
   }
 
   async removeVote(userId: string, postId: string): Promise<void> {
     await db.delete(votes)
       .where(and(eq(votes.userId, userId), eq(votes.postId, postId)));
-    
+
     await this.updatePostVoteCounts(postId);
   }
 
@@ -231,12 +231,12 @@ export class DatabaseStorage implements IStorage {
 
   async createComment(comment: InsertComment & { userId: string }): Promise<Comment> {
     const [newComment] = await db.insert(comments).values(comment).returning();
-    
+
     // Update comment count on post
     await db.update(posts)
       .set({ commentCount: sql`comment_count + 1` })
       .where(eq(posts.id, comment.postId));
-    
+
     return newComment;
   }
 
@@ -247,13 +247,13 @@ export class DatabaseStorage implements IStorage {
 
   async getReports(resolved?: boolean): Promise<Report[]> {
     let query = db.select().from(reports).orderBy(desc(reports.createdAt));
-    
+
     if (resolved !== undefined) {
       query = db.select().from(reports)
         .where(eq(reports.isResolved, resolved))
         .orderBy(desc(reports.createdAt));
     }
-    
+
     return await query;
   }
 
@@ -270,7 +270,7 @@ export class DatabaseStorage implements IStorage {
 
   async banUser(userId: string, duration: number, adminId: string): Promise<void> {
     const banExpiry = new Date(Date.now() + duration);
-    
+
     await db.update(users)
       .set({
         isBanned: true,
@@ -315,7 +315,7 @@ export class DatabaseStorage implements IStorage {
 
   async updateChatSession(userId: string, messages: any[]): Promise<ChatSession> {
     const existingSession = await this.getChatSession(userId);
-    
+
     if (existingSession) {
       const [updated] = await db.update(chatSessions)
         .set({
@@ -339,7 +339,7 @@ export class DatabaseStorage implements IStorage {
 
   async deleteExpiredPosts(): Promise<number> {
     const sevenDaysAgo = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
-    
+
     const expiredPosts = await db.update(posts)
       .set({ isDeleted: true, deletedAt: new Date() })
       .where(and(
