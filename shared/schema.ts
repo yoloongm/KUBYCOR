@@ -132,6 +132,17 @@ export const chatSessions = pgTable("chat_sessions", {
   createdAt: timestamp("created_at").defaultNow(),
 });
 
+// Community Members (junction table)
+export const communityMembers = pgTable("community_members", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  communityId: varchar("community_id").references(() => communities.id),
+  userId: varchar("user_id").references(() => users.id),
+  joinedAt: timestamp("joined_at").defaultNow(),
+}, (table) => [
+  index("idx_community_members_community").on(table.communityId),
+  index("idx_community_members_user").on(table.userId),
+]);
+
 // Admin logs
 export const adminLogs = pgTable("admin_logs", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
@@ -150,6 +161,7 @@ export const usersRelations = relations(users, ({ many }) => ({
   comments: many(comments),
   reports: many(reports),
   chatSessions: many(chatSessions),
+  communityMemberships: many(communityMembers),
 }));
 
 export const postsRelations = relations(posts, ({ one, many }) => ({
@@ -162,6 +174,12 @@ export const postsRelations = relations(posts, ({ one, many }) => ({
 
 export const communitiesRelations = relations(communities, ({ many }) => ({
   posts: many(posts),
+  members: many(communityMembers),
+}));
+
+export const communityMembersRelations = relations(communityMembers, ({ one }) => ({
+  community: one(communities, { fields: [communityMembers.communityId], references: [communities.id] }),
+  user: one(users, { fields: [communityMembers.userId], references: [users.id] }),
 }));
 
 export const votesRelations = relations(votes, ({ one }) => ({
