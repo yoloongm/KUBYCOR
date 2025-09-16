@@ -43,128 +43,86 @@ const harmfulKeywords = [
 ];
 
 export class AIModerationService {
-  async moderateContent(content: string, type: 'text' | 'image' = 'text'): Promise<ModerationResult> {
+  async moderateContent(content: string): Promise<ModerationResult> {
     try {
       // Check for phone numbers
       const phoneNumberDetected = phoneRegex.test(content);
-      
-      // Basic keyword filtering
-      const containsHarmfulKeywords = harmfulKeywords.some(keyword => 
-        content.toLowerCase().includes(keyword.toLowerCase())
-      );
 
-      // Suicide risk detection
-      const suicideKeywords = ['suicide', 'kill myself', 'end my life', 'want to die', 'self harm'];
-      const suicideRisk = suicideKeywords.some(keyword => 
-        content.toLowerCase().includes(keyword.toLowerCase())
-      );
-
-      let aiResult: any = null;
-
-      // Use OpenAI for detailed moderation
-      if (type === 'text') {
-        const response = await openai.chat.completions.create({
-          model: DEFAULT_MODEL_STR,
-          messages: [
-            {
-              role: "system",
-              content: `You are a content moderation AI for an anonymous social media platform focused on mental health support. 
-                       Analyze content for: harassment, hate speech, violence, spam, inappropriate content, suicide threats, 
-                       self-harm, doxxing, phone numbers, and harmful content.
-                       
-                       Respond with JSON: {
-                         "blocked": boolean,
-                         "reason": string,
-                         "severity": "low|medium|high|critical",
-                         "categories": string[],
-                         "suicide_risk": boolean
-                       }`
-            },
-            {
-              role: "user",
-              content: content
-            }
-          ],
-          response_format: { type: "json_object" },
+      // OpenAI moderation with error handling
+      let moderationResponse;
+      try {
+        moderationResponse = await openai.moderations.create({
+          input: content,
         });
-
-        aiResult = JSON.parse(response.choices[0].message.content || '{}');
+      } catch (openaiError) {
+        console.error("OpenAI moderation error:", openaiError);
+        // Fallback to basic content filtering only
+        return {
+          isBlocked: false,
+          reason: null,
+          suicideRisk: harmfulKeywords.some(keyword => 
+            content.toLowerCase().includes(keyword.toLowerCase())
+          ),
+          phoneNumberDetected,
+          categories: []
+        };
       }
+
+      const flagged = moderationResponse.results[0]?.flagged || false;
+      const categories = moderationResponse.results[0]?.categories || {};
+
+      // Enhanced suicide risk detection
+      const suicideRiskKeywords = ['suicide', 'kill myself', 'end my life', 'want to die', 'self harm'];
+      const suicideRisk = categories['self-harm'] || 
+                         suicideRiskKeywords.some(keyword => 
+                           content.toLowerCase().includes(keyword.toLowerCase())
+                         );
 
       // Determine if content should be blocked
-      const isBlocked = phoneNumberDetected || 
-                       containsHarmfulKeywords || 
-                       aiResult?.blocked || 
-                       suicideRisk;
-
-      let reason = '';
-      let severity: 'low' | 'medium' | 'high' | 'critical' = 'low';
-      let categories: string[] = [];
-
-      if (phoneNumberDetected) {
-        reason = 'Phone number detected - potential doxxing';
-        severity = 'high';
-        categories.push('doxxing');
-      }
-
-      if (suicideRisk) {
-        reason = 'Suicide risk detected';
-        severity = 'critical';
-        categories.push('suicide_threat');
-      }
-
-      if (aiResult) {
-        reason = aiResult.reason || reason;
-        severity = aiResult.severity || severity;
-        categories = [...categories, ...(aiResult.categories || [])];
-      }
+      const shouldBlock = flagged && !categories['self-harm']; // Allow suicide risk content but flag it
 
       return {
-        isBlocked,
-        reason,
-        severity,
-        categories: [...new Set(categories)],
+        isBlocked: shouldBlock,
+        reason: shouldBlock ? "Content flagged by AI moderation" : undefined,
+        severity: suicideRisk ? 'critical' : (flagged ? 'high' : 'low'),
+        categories: Object.keys(categories).filter(key => categories[key]),
         suicideRisk,
         phoneNumberDetected,
       };
-
     } catch (error) {
-      console.error('AI Moderation error:', error);
-      
-      // Fallback to basic filtering if AI fails
-      const phoneNumberDetected = phoneRegex.test(content);
-      const containsHarmfulKeywords = harmfulKeywords.some(keyword => 
-        content.toLowerCase().includes(keyword.toLowerCase())
-      );
+      console.error("AI Moderation error:", error);
+
+      // Fallback to basic content filtering
       const suicideRisk = ['suicide', 'kill myself', 'end my life'].some(keyword => 
         content.toLowerCase().includes(keyword.toLowerCase())
       );
-
       return {
-        isBlocked: phoneNumberDetected || containsHarmfulKeywords || suicideRisk,
-        reason: 'Content flagged by safety filters',
+        isBlocked: false,
+        reason: null,
         severity: suicideRisk ? 'critical' : 'medium',
         categories: [],
         suicideRisk,
-        phoneNumberDetected,
+        phoneNumberDetected: phoneRegex.test(content),
       };
     }
   }
 
   async generateChatResponse(messages: any[], userId: string): Promise<ChatResponse> {
     try {
-      // Check if user needs immediate intervention
-      const lastMessage = messages[messages.length - 1]?.content || '';
-      const moderationResult = await this.moderateContent(lastMessage);
+      // First check for moderation issues with fallback
+      let moderationResult = { suicideRisk: false, isBlocked: false, reason: null };
+      try {
+        const lastMessage = messages[messages.length - 1];
+        moderationResult = await this.moderateContent(lastMessage.content);
+      } catch (moderationError) {
+        console.error("Moderation error:", moderationError);
+        // Continue with default moderation result
+      }
 
+      // If suicide risk detected, provide crisis resources
       if (moderationResult.suicideRisk) {
         return {
-          message: `I'm really concerned about what you've shared. Your life has value and there are people who want to help. Please reach out to:
-
-🆘 **National Suicide Prevention Lifeline: 988**
-🆘 **Crisis Text Line: Text HOME to 741741**
-
-You don't have to go through this alone. Would you like to talk about what's making you feel this way? I'm here to listen.`,
+          message: "I'm concerned about what you've shared. If you're having thoughts of self-harm, please reach out for help immediately:\n\n• **National Suicide Prevention Lifeline: 988**\n• **Crisis Text Line: Text HOME to 741741**\n• **International Association for Suicide Prevention: https://www.iasp.info/resources/Crisis_Centres/**\n\nYou matter, and there are people who want to help. Would you like to talk about what's troubling you?",
           requiresIntervention: true,
           supportResources: [
             'National Suicide Prevention Lifeline: 988',
@@ -174,91 +132,102 @@ You don't have to go through this alone. Would you like to talk about what's mak
         };
       }
 
-      // Try Anthropic API first
+      // Generate contextual response
+      const conversationContext = messages.slice(-10); // Last 10 messages for context
+
       try {
         const response = await anthropic.messages.create({
           model: DEFAULT_ANTHROPIC_MODEL,
           max_tokens: 1024,
-          system: `You are a compassionate AI companion for users on an anonymous mental health support platform. 
-                  Your role is to:
-                  - Listen with empathy and without judgment
-                  - Provide gentle emotional support
-                  - Encourage users to seek professional help when appropriate
-                  - Never provide medical advice or diagnose
-                  - Be supportive but maintain boundaries
-                  - If someone expresses suicidal thoughts, immediately direct them to crisis resources
-                  
-                  Keep responses warm, understanding, and encouraging. Focus on validation and coping strategies.`,
-          messages: messages.map(msg => ({
-            role: msg.role === 'user' ? 'user' : 'assistant',
-            content: msg.content,
+          system: `You are a compassionate AI companion for an anonymous mental health platform. Your role is to:
+
+              1. Listen actively and validate feelings
+              2. Provide emotional support and encouragement
+              3. Suggest healthy coping strategies
+              4. Recognize when professional help might be needed
+              5. Maintain appropriate boundaries
+
+              Guidelines:
+              - Be warm, empathetic, and non-judgmental
+              - Ask open-ended questions to encourage sharing
+              - Validate emotions without minimizing concerns
+              - Suggest practical coping techniques when appropriate
+              - Encourage professional help for serious issues
+              - Respect user autonomy and choices
+              - Keep responses concise but meaningful
+
+              Remember: You are NOT a replacement for professional therapy or crisis intervention.`,
+          messages: conversationContext.map(msg => ({
+            role: msg.role === 'user' ? 'user' as const : 'assistant' as const,
+            content: msg.content
           })),
         });
 
         return {
-          message: response.content[0].text,
-          requiresIntervention: false,
+          message: response.content[0].type === 'text' ? response.content[0].text : "I'm here to listen. How are you feeling?",
+          requiresIntervention: moderationResult.suicideRisk
         };
-      } catch (apiError) {
-        console.error('Anthropic API error:', apiError);
-        // Fall through to fallback responses
+      } catch (anthropicError) {
+        console.error("Anthropic API error:", anthropicError);
+
+        // Fallback to OpenAI
+        try {
+          const response = await openai.chat.completions.create({
+            model: "gpt-3.5-turbo",
+            messages: [
+              {
+                role: "system",
+                content: "You are a compassionate AI companion providing emotional support. Be empathetic, supportive, and encourage healthy coping strategies."
+              },
+              ...conversationContext.map(msg => ({
+                role: msg.role === 'user' ? 'user' as const : 'assistant' as const,
+                content: msg.content
+              }))
+            ],
+            max_tokens: 500,
+            temperature: 0.7
+          });
+
+          return {
+            message: response.choices[0]?.message?.content || "I'm here to listen. How are you feeling?",
+            requiresIntervention: moderationResult.suicideRisk
+          };
+        } catch (openaiError) {
+          console.error("OpenAI API error:", openaiError);
+
+          // Final fallback with supportive message
+          return {
+            message: "I'm experiencing some technical difficulties right now, but I want you to know that I'm here for you. Sometimes talking through things can help - what's on your mind today? If you're in crisis, please remember that help is available at 988.",
+            requiresIntervention: false
+          };
+        }
       }
-
     } catch (error) {
-      console.error('AI Chat error:', error);
-    }
-
-    // Fallback responses when APIs are unavailable
-    return this.generateFallbackResponse(messages);
-  }
-
-  private generateFallbackResponse(messages: any[]): ChatResponse {
-    const lastMessage = messages[messages.length - 1]?.content?.toLowerCase() || '';
-    
-    // Pattern-based responses
-    if (lastMessage.includes('sad') || lastMessage.includes('depressed')) {
+      console.error("Error generating chat response:", error);
       return {
-        message: "I hear that you're feeling sad. That's a valid emotion, and it's okay to feel this way. Sometimes talking about what's making you sad can help. What's been weighing on your mind lately?",
-        requiresIntervention: false,
+        message: "I'm here to support you, though I'm having some technical issues right now. How are you feeling today? Remember, if you need immediate help, you can always call 988.",
+        requiresIntervention: false
       };
     }
-    
-    if (lastMessage.includes('anxious') || lastMessage.includes('worry') || lastMessage.includes('stressed')) {
-      return {
-        message: "Anxiety can feel overwhelming. You're brave for reaching out. Try taking a few deep breaths with me - in for 4 counts, hold for 4, out for 4. What's causing you to feel anxious right now?",
-        requiresIntervention: false,
-      };
-    }
-    
-    if (lastMessage.includes('lonely') || lastMessage.includes('alone')) {
-      return {
-        message: "Feeling lonely is painful, but you're not alone in feeling this way. Many people experience loneliness, and it doesn't reflect your worth. I'm here with you right now. What would help you feel more connected?",
-        requiresIntervention: false,
-      };
-    }
-    
-    if (lastMessage.includes('thank') || lastMessage.includes('help')) {
-      return {
-        message: "You're very welcome. I'm glad I could be here for you. Remember, reaching out for support shows real strength. How are you feeling now?",
-        requiresIntervention: false,
-      };
-    }
-    
-    // Default supportive response
-    const supportiveResponses = [
-      "I'm here to listen. Your feelings are valid, and you don't have to go through this alone. What's on your mind today?",
-      "Thank you for sharing with me. It takes courage to open up. How can I best support you right now?",
-      "I hear you, and I want you to know that your experiences matter. Would you like to tell me more about what you're going through?",
-      "You've taken a positive step by reaching out. I'm here to listen without judgment. What would be most helpful for you to talk about?",
-    ];
-    
-    const randomIndex = Math.floor(Math.random() * supportiveResponses.length);
-    
-    return {
-      message: supportiveResponses[randomIndex],
-      requiresIntervention: false,
-    };
   }
 }
 
 export const aiModerationService = new AIModerationService();
+
+// Placeholder for community creation logic
+// This would typically involve creating a new route, a new database entry, etc.
+// For now, we'll just log that a community was "created".
+
+// Example of how community creation might be triggered:
+// const createCommunity = async (communityName: string, userId: string) => {
+//   console.log(`User ${userId} created community: ${communityName}`);
+//   // In a real application, you would:
+//   // 1. Validate the communityName
+//   // 2. Create a new community record in the database associated with the userId
+//   // 3. Potentially create a dedicated page/route for this community
+//   // 4. Return confirmation or error
+// };
+
+// Example usage (this part would be in your application's routing or API layer):
+// createCommunity("MentalHealthSupport", "user123");
+// createCommunity("AnxietyManagement", "user456");

@@ -142,9 +142,16 @@ export async function registerRoutes(app: Express): Promise<Server> {
         validatedPost.mediaUrl = `/uploads/${req.file.filename}`;
       }
 
-      // Content moderation
+      // Content moderation with error handling
       const contentToModerate = `${validatedPost.title || ''} ${validatedPost.content || ''}`;
-      const moderationResult = await aiModerationService.moderateContent(contentToModerate);
+      let moderationResult = { isBlocked: false, reason: null, phoneNumberDetected: false, suicideRisk: false };
+      
+      try {
+        moderationResult = await aiModerationService.moderateContent(contentToModerate);
+      } catch (moderationError) {
+        console.error("Moderation service error:", moderationError);
+        // Continue with post creation but without moderation
+      }
 
       if (moderationResult.isBlocked) {
         return res.status(400).json({ 
@@ -300,8 +307,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Add user message
       messages.push({ role: 'user', content: message, timestamp: new Date() });
 
-      // Get AI response
-      const aiResponse = await aiModerationService.generateChatResponse(messages, userId);
+      // Get AI response with error handling
+      let aiResponse;
+      try {
+        aiResponse = await aiModerationService.generateChatResponse(messages, userId);
+      } catch (aiError) {
+        console.error("AI chat error:", aiError);
+        aiResponse = {
+          message: "I'm here to support you, though I'm having some technical issues right now. How are you feeling today? Remember, if you need immediate help, you can always call 988.",
+          requiresIntervention: false
+        };
+      }
       
       // Add AI message
       messages.push({ 

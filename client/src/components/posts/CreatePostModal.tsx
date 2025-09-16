@@ -141,10 +141,10 @@ export function CreatePostModal({ open, onClose }: CreatePostModalProps) {
               <SelectContent>
                 <SelectItem value="main">Main Hub</SelectItem>
                 {communities.map((community: any) => (
-                  <SelectItem key={community.id} value={community.id || community.name}>
+                  <SelectItem key={community.id} value={community.id || "fallback"}>
                     {community.name}
                   </SelectItem>
-                ))}
+                )).filter((item: any) => item.props.value && item.props.value !== "")}
               </SelectContent>
             </Select>
           </div>
